@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { AdminNav } from "../components/AdminNav";
 import { Badge, Button, Card, EmptyState, ErrorBanner, Field, inputCls, Loading, PageHeader } from "../components/ui";
 import { useAsync } from "../hooks/useAsync";
 import { fieldErrors, messageOf } from "../lib/api";
@@ -54,6 +55,7 @@ export function AdminIngredientsPage() {
         subtitle="The catalog every household can use. Changes here are seen by everyone."
         action={!creating ? <Button onClick={() => setCreating(true)}>New ingredient</Button> : null}
       />
+      <AdminNav />
 
       {creating ? (
         <Card className="mb-5">

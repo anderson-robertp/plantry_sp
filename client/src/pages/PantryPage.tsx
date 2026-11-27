@@ -1,15 +1,17 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useHousehold } from "../auth/HouseholdContext";
 import { IngredientPicker, type PickedIngredient } from "../components/IngredientPicker";
 import { Guide } from "../components/Guide";
 import { Badge, Button, Card, EmptyState, ErrorBanner, Field, inputCls, Loading, PageHeader, type Tone } from "../components/ui";
 import { useAsync } from "../hooks/useAsync";
+import { useIngredientDetails } from "../hooks/useIngredientDetails";
 import { useIngredientNames } from "../hooks/useIngredientNames";
 import { usePrefs } from "../hooks/usePrefs";
 import { defaultUnitFor } from "../lib/convert";
+import { describePackages, packageAmount, packagesIn } from "../lib/packages";
 import { ApiError, fieldErrors, messageOf } from "../lib/api";
 import { api } from "../lib/client";
-import { amount, asList, expiryInfo, LOCATIONS, refId, refName, UNITS } from "../lib/format";
+import { amount, asList, expiryInfo, LOCATIONS, pluralize, refId, refName, UNITS } from "../lib/format";
 import type { Listed, Location, PantryItem, Unit } from "../lib/types";
 
 /**
@@ -37,6 +39,9 @@ export function PantryPage() {
     return k;
   }, [items]);
   const nameOf = useIngredientNames(household._id, items.map((i) => refId(i.ingredientId)), known);
+  const detail = useIngredientDetails(household._id, items.map((i) => refId(i.ingredientId)));
+  const { prefs } = usePrefs();
+  const showPackages = prefs.pantryView !== "exact";
 
   const grouped = LOCATIONS.map((loc) => ({
     ...loc,
@@ -58,7 +63,7 @@ export function PantryPage() {
         title="Adding pantry items"
         steps={[
           <>Tap <strong>Add item</strong> and start typing the ingredient. If it isn&rsquo;t there, choose <strong>Add a new ingredient</strong> in the list.</>,
-          <>Enter how much you have. The unit is suggested for you; change it to match what you&rsquo;re holding.</>,
+          <>Enter how many cans, bags or boxes you have (use 0.5 for one that&rsquo;s half full). If the ingredient has no package size, enter an amount and pick a unit instead.</>,
           <>Say where it lives (pantry, fridge or freezer). An expiry date is optional, but anything expiring soon shows up on Home.</>,
         ]}
         tip="Just shopped? Use Add to pantry on the shopping list instead of typing everything in again."
@@ -97,6 +102,9 @@ export function PantryPage() {
               {g.rows.map((item) => {
                 const id = refId(item.ingredientId);
                 const exp = expiryInfo(item.expirationDate);
+                const ing = detail(id);
+                const count = showPackages ? packagesIn(item.quantity, item.unit, ing) : null;
+                const exact = amount(item.quantity, item.unit);
                 return (
                   <li key={item._id} className="rounded-xl border border-line bg-surface p-3">
                     {editing === item._id ? (
@@ -114,7 +122,14 @@ export function PantryPage() {
                       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                         <div className="min-w-0">
                           <p className="truncate font-medium">{nameOf(id)}</p>
-                          <p className="text-sm text-muted">{amount(item.quantity, item.unit)}</p>
+                          {count !== null && ing?.package ? (
+                            <>
+                              <p className="text-sm">{describePackages(count, ing.package.label)}</p>
+                              <p className="text-xs text-muted">{exact}</p>
+                            </>
+                          ) : (
+                            <p className="text-sm text-muted">{exact}</p>
+                          )}
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                           <Badge tone={toneFor[exp.tone]}>{exp.text}</Badge>
@@ -190,6 +205,9 @@ function PantryForm({
   const { prefs } = usePrefs();
   const [ingredient, setIngredient] = useState<PickedIngredient | null>(null);
   const [quantity, setQuantity] = useState(existing ? String(existing.quantity) : "");
+  const [count, setCount] = useState("");
+  // null = not chosen yet: packages when the ingredient has a package size, unless the person prefers exact amounts
+  const [mode, setMode] = useState<"packages" | "amount" | null>(null);
   const [unit, setUnit] = useState<Unit>(existing?.unit ?? "g");
   const [expires, setExpires] = useState(existing?.expirationDate ? existing.expirationDate.slice(0, 10) : "");
   const [location, setLocation] = useState<Location>(existing?.location ?? "pantry");
@@ -197,18 +215,50 @@ function PantryForm({
   const [problem, setProblem] = useState<unknown>(null);
   const [localError, setLocalError] = useState<Record<string, string>>({});
 
+  const ingId = existing ? refId(existing.ingredientId) : ingredient?.id;
+  const detail = useIngredientDetails(householdId, ingId ? [ingId] : []);
+  const pkg = ingId ? detail(ingId)?.package ?? null : null;
+  const full = ingId ? detail(ingId) : undefined;
+  const usePackages = pkg !== null && (mode ?? (prefs.pantryView === "exact" ? "amount" : "packages")) === "packages";
+
+  const switchMode = (next: "packages" | "amount") => {
+    if (!pkg) return;
+    if (next === "packages") {
+      const n = Number(quantity);
+      const have = quantity.trim() !== "" && Number.isFinite(n) ? packagesIn(n, unit, full) : null;
+      if (have !== null) setCount(String(Math.round(have * 100) / 100));
+    } else if (count.trim() !== "" && Number.isFinite(Number(count))) {
+      const a = packageAmount(Number(count), pkg);
+      setQuantity(String(a.quantity));
+      setUnit(a.unit);
+    }
+    setMode(next);
+  };
+
+  // when editing, start the package count from what is stored
+  useEffect(() => {
+    if (existing && pkg && count === "" && usePackages) {
+      const have = packagesIn(existing.quantity, existing.unit, full);
+      if (have !== null) setCount(String(Math.round(have * 100) / 100));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pkg?.size, pkg?.unit, usePackages]);
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const q = Number(quantity);
+    const packaged = usePackages && pkg ? packageAmount(Number(count), pkg) : null;
+    const q = packaged ? packaged.quantity : Number(quantity);
     const errs: Record<string, string> = {};
     if (!existing && !ingredient) errs.ingredientId = "Choose an ingredient.";
-    if (quantity.trim() === "" || !Number.isFinite(q) || q < 0) errs.quantity = "Enter an amount of zero or more.";
+    if (packaged) {
+      if (count.trim() === "" || !Number.isFinite(Number(count)) || Number(count) < 0) errs.quantity = `Enter how many ${pluralize(pkg!.label, 2)} (use 0.5 for half).`;
+    } else if (quantity.trim() === "" || !Number.isFinite(q) || q < 0) errs.quantity = "Enter an amount of zero or more.";
     setLocalError(errs);
     if (Object.keys(errs).length > 0) return;
 
     setBusy(true);
     setProblem(null);
-    const body = { quantity: q, unit, location, ...(expires ? { expirationDate: expires } : {}) };
+    const body = { quantity: q, unit: packaged ? packaged.unit : unit, location, ...(expires ? { expirationDate: expires } : {}) };
     try {
       if (existing) {
         const url = `/api/households/${householdId}/pantry/${existing._id}`;
@@ -250,18 +300,43 @@ function PantryForm({
         />
       )}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Field label="Amount" htmlFor="qty" error={fe.quantity}>
-          <input id="qty" className={inputCls} inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-        </Field>
-        <Field label="Unit" htmlFor="unit" error={fe.unit}>
-          <select id="unit" className={inputCls} value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
-            {UNITS.map((u) => (
-              <option key={u.value} value={u.value}>
-                {u.label}
-              </option>
-            ))}
-          </select>
-        </Field>
+        {usePackages && pkg ? (
+          <div className="col-span-2 grid gap-2">
+            <Field
+              label={`How many ${pluralize(pkg.label, 2)}?`}
+              htmlFor="count"
+              error={fe.quantity}
+              hint={`Each is ${amount(pkg.size, pkg.unit)}. Use 0.5 for one that is half full.`}
+            >
+              <input id="count" className={inputCls} inputMode="decimal" value={count} onChange={(e) => setCount(e.target.value)} />
+            </Field>
+            <button type="button" className="justify-self-start text-xs text-accent underline underline-offset-2" onClick={() => switchMode("amount")}>
+              Enter an exact amount instead
+            </button>
+          </div>
+        ) : (
+          <div className="col-span-2 grid gap-2">
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Amount" htmlFor="qty" error={fe.quantity}>
+                <input id="qty" className={inputCls} inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+              </Field>
+              <Field label="Unit" htmlFor="unit" error={fe.unit}>
+                <select id="unit" className={inputCls} value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
+                  {UNITS.map((u) => (
+                    <option key={u.value} value={u.value}>
+                      {u.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            {pkg ? (
+              <button type="button" className="justify-self-start text-xs text-accent underline underline-offset-2" onClick={() => switchMode("packages")}>
+                Count {pluralize(pkg.label, 2)} instead
+              </button>
+            ) : null}
+          </div>
+        )}
         <Field label="Expires" htmlFor="exp" error={fe.expirationDate}>
           <input id="exp" type="date" className={inputCls} value={expires} onChange={(e) => setExpires(e.target.value)} />
         </Field>

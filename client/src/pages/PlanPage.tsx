@@ -6,7 +6,8 @@ import { Badge, Button, Card, ErrorBanner, Field, inputCls, Loading, PageHeader 
 import { useAsync } from "../hooks/useAsync";
 import { useFavorites } from "../hooks/useFavorites";
 import { usePrefs } from "../hooks/usePrefs";
-import { planServings, scaleNote } from "../lib/servings";
+import { suggestPortions } from "../lib/portions";
+import { scaleNote } from "../lib/servings";
 import { api } from "../lib/client";
 import { asList, courseFromTags, courseLabel, courseOf, courseRank, COURSES, dayLabel, eachDay, localToday, MEAL_SLOTS, refId } from "../lib/format";
 import type { CookLog, CookResult, Course, Listed, MealPlan, MealPlanEntry, MealSlot, Recipe } from "../lib/types";
@@ -314,9 +315,11 @@ function AddEntry({
   const [busy, setBusy] = useState(false);
 
   const chosen = recipes.find((r) => r._id === recipeId);
-  const { householdSize } = usePrefs();
+  const { householdSize, makeup, leftovers } = usePrefs();
   const favorites = useFavorites();
-  const suggested = planServings(householdSize, chosen?.servings);
+  const portion = suggestPortions(makeup, householdSize, leftovers);
+  // with nobody set up yet, start from what the recipe makes
+  const suggested = portion?.servings ?? (chosen?.servings && chosen.servings > 0 ? chosen.servings : null);
   const note = scaleNote(chosen?.servings, Number(servings) > 0 ? Number(servings) : suggested);
   // favorites first, then A to Z within each group
   const sorted = useMemo(
@@ -384,7 +387,7 @@ function AddEntry({
         label="Servings"
         htmlFor="e-serv"
         error={err.servings}
-        hint={note ?? (householdSize ? `Household of ${householdSize}` : undefined)}
+        hint={note ?? portion?.explain}
       >
         <input
           id="e-serv"

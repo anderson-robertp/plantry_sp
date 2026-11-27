@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useHousehold } from "../auth/HouseholdContext";
 import { IngredientPicker, type PickedIngredient } from "../components/IngredientPicker";
 import { FavoriteButton } from "../components/FavoriteButton";
+import { SuggestRecipe } from "../components/SuggestRecipe";
 import { Guide } from "../components/Guide";
 import { RecipeImportStart } from "../components/RecipeImport";
 import { WeightPrompt } from "../components/WeightPrompt";
@@ -16,7 +17,7 @@ import { fieldErrors, messageOf } from "../lib/api";
 import { api } from "../lib/client";
 import { amount, asList, refId, refName, UNITS } from "../lib/format";
 import { hostOf, needsAttention, previewToFormLines, type LineHint } from "../lib/importLines";
-import type { ImportPreview, Listed, Recipe, Unit } from "../lib/types";
+import type { ImportPreview, Listed, Recipe, RecipeSubmissionStatus, Unit } from "../lib/types";
 import { missingWeights, type WeightInfo } from "../lib/weights";
 
 export function RecipesPage() {
@@ -37,6 +38,12 @@ export function RecipesPage() {
   const [editing, setEditing] = useState<string | null>(null);
   const all = useMemo(() => asList(data), [data]);
   const allTags = useMemo(() => [...new Set(all.flatMap((r) => r.tags ?? []))].sort(), [all]);
+  // where each recipe's "suggest for the shared catalog" stands; hidden if the server doesn't offer it yet
+  const submissions = useAsync(
+    () => api.get<{ items: RecipeSubmissionStatus[] }>(`/api/households/${household._id}/recipe-submissions`),
+    [household._id]
+  );
+  const submissionByRecipe = useMemo(() => new Map((submissions.data?.items ?? []).map((x) => [x.recipeId, x])), [submissions.data]);
   const recipes = useMemo(
     () => all.filter((r) => (!tag || (r.tags ?? []).includes(tag)) && (!onlyFavorites || favorites.isFavorite(r._id))),
     [all, tag, onlyFavorites, favorites]
@@ -186,6 +193,16 @@ export function RecipesPage() {
                   <Badge key={t}>{t}</Badge>
                 ))}
               </div>
+            ) : null}
+            {submissions.data ? (
+              <SuggestRecipe
+                base={`/api/households/${household._id}`}
+                recipeId={r._id}
+                sourceUrl={r.sourceUrl}
+                sourceRecipeId={r.sourceRecipeId ? String(r.sourceRecipeId) : undefined}
+                status={submissionByRecipe.get(r._id)}
+                onChanged={submissions.reload}
+              />
             ) : null}
             {editing === r._id ? (
               <div className="mt-3 border-t border-line pt-3">

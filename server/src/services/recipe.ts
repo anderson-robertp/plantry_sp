@@ -13,7 +13,7 @@ import { resolveIngredientLines, type LineInput } from "./resolve.js";
 
 /** List view skips the heavy fields (ingredients, steps); fetch one recipe for those. */
 const LIST_FIELDS =
-  "name description servings tags prepTimeMinutes cookTimeMinutes imageUrl sourceRecipeId updatedAt";
+  "name description servings tags prepTimeMinutes cookTimeMinutes imageUrl sourceUrl sourceRecipeId updatedAt";
 
 /** What the UI needs to render "2 cups flour" without a second request. */
 const INGREDIENT_FIELDS = "name category defaultUnit baseUnitType";

@@ -4,7 +4,7 @@ import { HouseholdSettings } from "../models/householdSettings.js";
 import { UserPreferences } from "../models/userPreferences.js";
 import { AppError, NotFoundError } from "../utils/errors.js";
 import { omitUndefined } from "../utils/object.js";
-import { ownerRequired, withHouseholdDefaults, withPreferenceDefaults } from "../utils/settings.js";
+import { householdUpdate, ownerRequired, withHouseholdDefaults, withPreferenceDefaults } from "../utils/settings.js";
 import type { UpdateHouseholdSettingsInput, UpdatePreferencesInput } from "../validation/settings.js";
 
 export async function getPreferences(userId: string) {
@@ -44,7 +44,7 @@ export async function updateHouseholdSettings(userId: string, householdId: strin
   }
   const doc = await HouseholdSettings.findOneAndUpdate(
     { householdId: new Types.ObjectId(householdId) },
-    { $set: omitUndefined(input) },
+    householdUpdate(input),
     { upsert: true, returnDocument: "after", setDefaultsOnInsert: true, runValidators: true }
   ).lean();
   return withHouseholdDefaults(doc);

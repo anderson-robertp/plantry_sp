@@ -6,6 +6,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AppShell } from "./components/AppShell";
 import { ErrorBanner, Loading } from "./components/ui";
 import { AdminIngredientsPage } from "./pages/AdminIngredientsPage";
+import { AdminSubmissionsPage } from "./pages/AdminSubmissionsPage";
 import { useIsAdmin } from "./hooks/useIsAdmin";
 import { PrefsProvider } from "./hooks/usePrefs";
 import { OnboardingGate } from "./components/Onboarding";
@@ -79,6 +80,7 @@ export function App() {
                 <Route path="admin" element={<RequireAdmin />}>
                   <Route index element={<Navigate to="/admin/ingredients" replace />} />
                   <Route path="ingredients" element={<AdminIngredientsPage />} />
+                  <Route path="submissions" element={<AdminSubmissionsPage />} />
                 </Route>
                 <Route path="shopping" element={<ShoppingHomePage />} />
                 <Route path="people" element={<PeoplePage />} />

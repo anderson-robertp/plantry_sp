@@ -1,10 +1,11 @@
 import { Types } from "mongoose";
 import { CookLog } from "../models/cookLog.js";
 import { MealPlan } from "../models/mealPlan.js";
-import { PantryItem } from "../models/pantryItem.js";
+import { PantryItem } from "../models/pantryItemModel.js";
 import { Recipe } from "../models/recipe.js";
 import { RecipeFavorite } from "../models/recipeFavorite.js";
-import { courseFromTags, rulesRecommender, type Candidate, type Recommender } from "../utils/recommender.js";
+import { courseFromTags, type Candidate, type History, type Recommender } from "../utils/recommender.js";
+import { recommenderFromEnv } from "../utils/remoteRecommender.js";
 import type { RecommendationsQuery } from "../validation/recommendations.js";
 import { loadIngredientInfoMap } from "./ingredientInfo.js";
 import { matchHouseholdRecipes } from "./recipeAvailability.js";
@@ -20,7 +21,7 @@ const day = (s: string) => new Date(`${s}T00:00:00.000Z`);
 export async function recommendRecipes(
   householdId: string,
   query: RecommendationsQuery,
-  recommender: Recommender = rulesRecommender
+  recommender: Recommender = recommenderFromEnv()
 ) {
   const today = query.today ?? new Date().toISOString().slice(0, 10);
   const hid = new Types.ObjectId(householdId);
@@ -67,9 +68,24 @@ export async function recommendRecipes(
       daysSinceCooked: last ? Math.max(0, Math.floor((day(today).getTime() - last.getTime()) / DAY_MS)) : null,
       inPlan: inPlan.has(id),
       totalMinutes: minutes > 0 ? minutes : null,
+      ingredientIds: [...new Set(r.ingredients.map((l) => String(l.ingredientId)))],
+      tags: r.tags ?? [],
     };
   });
 
-  const ranked = recommender.recommend(candidates, { course: query.course, maxMinutes: query.maxMinutes });
-  return { total: ranked.length, recommendations: ranked.slice(0, query.limit) };
+  // what this household has liked and cooked, for engines that learn tastes (ids only)
+  const history: History = {
+    favorites: [...loved.keys()],
+    cooked: [...lastCooked].map(([recipeId, last]) => ({
+      recipeId,
+      daysAgo: Math.max(0, Math.floor((day(today).getTime() - last.getTime()) / DAY_MS)),
+    })),
+  };
+
+  const ranked = await recommender.recommend(candidates, { course: query.course, maxMinutes: query.maxMinutes, history });
+  return {
+    engine: ranked[0]?.engine ?? "rules",
+    total: ranked.length,
+    recommendations: ranked.slice(0, query.limit),
+  };
 }

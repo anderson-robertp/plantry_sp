@@ -2,12 +2,12 @@ import { useState, type ReactNode } from "react";
 import { useHousehold } from "../auth/HouseholdContext";
 import { Button, Card, PageHeader } from "../components/ui";
 import { Choice } from "../components/ChoiceCards";
-import { HouseholdSize } from "../components/HouseholdSize";
+import { HouseholdMakeup } from "../components/HouseholdMakeup";
 import { usePrefs } from "../hooks/usePrefs";
 import { useAsync } from "../hooks/useAsync";
 import { messageOf } from "../lib/api";
 import { api } from "../lib/client";
-import { displayAmount, type Measure, type UnitSystem } from "../lib/convert";
+import { displayAmount, type Measure, type PantryView, type UnitSystem } from "../lib/convert";
 import type { Member } from "../lib/types";
 import { useOnboarding } from "../components/Onboarding";
 import { useAuth } from "../auth/AuthContext";
@@ -28,7 +28,7 @@ function Section({ title, note, children }: { title: string; note?: string; chil
 
 export function SettingsPage() {
   const { household } = useHousehold();
-  const { prefs, householdUnitSystem, householdSize, savePrefs, saveHouseholdUnitSystem, saveHouseholdSize } = usePrefs();
+  const { prefs, householdUnitSystem, householdSize, makeup, leftovers, savePrefs, saveHouseholdUnitSystem, saveMakeup, saveLeftovers } = usePrefs();
   const members = useAsync(() => api.get<{ items: Member[] }>(`/api/households/${household._id}/members`), [household._id]);
   const isOwner = members.data?.items.find((m) => m.you)?.role === "owner";
   const { user } = useAuth();
@@ -72,6 +72,18 @@ export function SettingsPage() {
         />
       </Section>
 
+      <Section title="Pantry amounts" note="How your pantry list reads. Only affects what you see; the exact amounts are always kept.">
+        <Choice<PantryView>
+          name="Pantry amounts"
+          value={prefs.pantryView ?? "packages"}
+          onChange={(pantryView) => save(() => savePrefs({ pantryView }))}
+          options={[
+            { value: "packages", label: "Packages", hint: "2 cans, or 1 bag with about 40% left, with the exact amount underneath" },
+            { value: "exact", label: "Exact amounts", hint: "29 oz, or 2 lb 3 oz" },
+          ]}
+        />
+      </Section>
+
       <Section title="Your units" note="Only affects how you see recipes and which unit new ingredients start with. Others in your household choose their own.">
         <Choice<UnitSystem>
           name="Unit system"
@@ -98,10 +110,16 @@ export function SettingsPage() {
       </Section>
 
       <Section
-        title="Household size"
-        note={`How many people usually eat together at ${household.name}. New meal plan entries start with this many servings, and anyone in the household can change it.`}
+        title="Who's eating"
+        note={`Roughly who eats together at ${household.name}. This is only used to suggest how many servings to plan. We don't ask for names, ages or weights, and anyone in the household can change it.`}
       >
-        <HouseholdSize value={householdSize} onSave={(n) => save(() => saveHouseholdSize(n))} />
+        <HouseholdMakeup
+          makeup={makeup}
+          householdSize={householdSize}
+          leftovers={leftovers}
+          onSaveMakeup={(m) => save(() => saveMakeup(m))}
+          onSaveLeftovers={(l) => save(() => saveLeftovers(l))}
+        />
       </Section>
 
       <Section

@@ -74,6 +74,8 @@ export interface Recipe {
   ingredients: RecipeLine[];
   tags?: string[];
   sourceUrl?: string;
+  /** Set when this recipe was copied from the shared catalog. */
+  sourceRecipeId?: string;
 }
 
 /** What the server hands back when previewing a recipe from a web page. Nothing is saved yet. */
@@ -314,4 +316,52 @@ export interface Recommendation {
   name: string;
   score: number;
   reasons: { code: string; text: string; tone: "good" | "bad" }[];
+}
+
+/** Where a household's suggestion of a recipe for the shared catalog stands. */
+export interface RecipeSubmissionStatus {
+  _id: string;
+  recipeId: string;
+  status: "submitted" | "approved" | "rejected";
+  rejectReason?: string;
+  createdAt: string;
+}
+
+export interface SubmissionListItem {
+  _id: string;
+  status: "submitted" | "approved" | "rejected";
+  name: string;
+  createdAt: string;
+}
+
+export interface SubmissionLine {
+  index: number;
+  ingredientId: string;
+  ingredientName: string;
+  shared: boolean;
+  quantity: number;
+  unit: Unit;
+  toTaste?: boolean;
+  optional?: boolean;
+  notes?: string;
+  group?: string;
+}
+
+export interface SubmissionDetail {
+  _id: string;
+  status: "submitted" | "approved" | "rejected";
+  note?: string;
+  rejectReason?: string;
+  globalRecipeId?: string;
+  recipe: {
+    name: string;
+    description?: string;
+    servings: number;
+    steps: string[];
+    tags: string[];
+    prepTimeMinutes?: number;
+    cookTimeMinutes?: number;
+  };
+  lines: SubmissionLine[];
+  possibleDuplicates: { _id: string; name: string }[];
 }

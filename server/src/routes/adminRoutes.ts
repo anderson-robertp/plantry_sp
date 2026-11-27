@@ -8,6 +8,7 @@ import {
 } from "../controllers/adminController.js";
 import { authenticate } from "../middleware/authenticate.js";
 import { requireAdmin } from "../middleware/requireAdmin.js";
+import adminSubmissionRoutes from "./adminSubmissionRoutes.js";
 
 const router = Router();
 
@@ -20,5 +21,7 @@ router.get("/ingredients", adminListIngredientsController);
 router.post("/ingredients", adminCreateIngredientController);
 router.get("/ingredients/:ingredientId", adminGetIngredientController);
 router.patch("/ingredients/:ingredientId", adminUpdateIngredientController);
+
+router.use(adminSubmissionRoutes);
 
 export default router;

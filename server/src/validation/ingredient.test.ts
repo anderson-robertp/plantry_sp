@@ -24,7 +24,7 @@ describe("createIngredientInput", () => {
 
   it("rejects bad category, base unit type, zero/negative density, and blank names", () => {
     for (const bad of [
-      { category: "bakery" },
+      { category: "not-an-aisle" },
       { baseUnitType: "weight" },
       { gramsPerMl: 0 },
       { gramsPerPiece: -1 },
@@ -62,9 +62,9 @@ describe("updateIngredientInput", () => {
     expect(updateIngredientInput.parse({ aliases: ["a"] })).toEqual({ aliases: ["a"] });
   });
 
-  it("allows descriptive fields and strips units and densities", () => {
+  it("allows descriptive fields and a first-time weight, and strips base unit type", () => {
     const out = updateIngredientInput.parse({ name: "Flour", isStaple: true, baseUnitType: "volume", gramsPerMl: 9 });
-    expect(out).toEqual({ name: "Flour", isStaple: true });
+    expect(out).toEqual({ name: "Flour", isStaple: true, gramsPerMl: 9 });
   });
 
   it("an update of only immutable fields counts as empty", () => {

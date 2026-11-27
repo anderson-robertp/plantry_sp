@@ -30,6 +30,15 @@ export interface Candidate {
   inPlan: boolean;
   /** prep + cook, when known. */
   totalMinutes: number | null;
+  /** Ingredient ids and tags, so an engine can judge how alike two recipes are. */
+  ingredientIds?: string[] | undefined;
+  tags?: string[] | undefined;
+}
+
+/** What this household has liked and cooked, for engines that learn tastes. Ids only. */
+export interface History {
+  favorites: string[];
+  cooked: { recipeId: string; daysAgo: number }[];
 }
 
 export interface Context {
@@ -37,10 +46,11 @@ export interface Context {
   course?: CourseValue | undefined;
   /** Leave out recipes slower than this. */
   maxMinutes?: number | undefined;
+  history?: History | undefined;
 }
 
 export interface Reason {
-  code: "can_cook" | "almost" | "expiring" | "favorite" | "not_recent" | "recent" | "in_plan" | "quick";
+  code: "can_cook" | "almost" | "expiring" | "favorite" | "not_recent" | "recent" | "in_plan" | "quick" | "similar";
   text: string;
   /** Helps ("good") or hurts ("bad") the ranking; drives the colour on screen. */
   tone: "good" | "bad";
@@ -51,10 +61,12 @@ export interface Recommendation {
   name: string;
   score: number;
   reasons: Reason[];
+  /** Which engine ranked it: "rules" (built in) or "r" (the R service). */
+  engine?: "rules" | "r" | undefined;
 }
 
 export interface Recommender {
-  recommend(candidates: readonly Candidate[], ctx: Context): Recommendation[];
+  recommend(candidates: readonly Candidate[], ctx: Context): Recommendation[] | Promise<Recommendation[]>;
 }
 
 const list = (xs: string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, 2).join(", ")} and ${xs.length - 2} more`);
@@ -103,7 +115,7 @@ function scoreOne(c: Candidate): Recommendation {
     score -= 50;
     reasons.push({ code: "in_plan", text: "Already in this plan", tone: "bad" });
   }
-  return { recipeId: c.recipeId, name: c.name, score, reasons };
+  return { recipeId: c.recipeId, name: c.name, score, reasons, engine: "rules" };
 }
 
 /** Rules first: transparent, no training data needed, and every score comes with its reasons. */

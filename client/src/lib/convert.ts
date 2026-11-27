@@ -2,9 +2,14 @@ import type { Unit } from "./types";
 
 export type UnitSystem = "us" | "metric";
 export type Measure = "weight" | "volume";
+/** Pantry rows as what is on the shelf, or as exact amounts. */
+export type PantryView = "packages" | "exact";
+
 export interface Prefs {
   unitSystem: UnitSystem;
   measure: Measure;
+  /** Missing on an old server; treated as "packages". */
+  pantryView?: PantryView | undefined;
 }
 
 /** What the converter needs to know about an ingredient. */
@@ -21,6 +26,21 @@ type Kind = "mass" | "volume" | "count";
 export const unitKind = (u: Unit): Kind => UNIT[u].kind;
 
 export const ML_PER_CUP = 236.5882365;
+
+/**
+ * An amount in the ingredient's own base unit (grams, millilitres or pieces), or null when it
+ * can't be worked out (weight to volume without a density, or pieces on a weight ingredient).
+ */
+export function baseAmount(quantity: number, unit: Unit, ing: Densities | undefined): number | null {
+  const u = UNIT[unit];
+  const raw = quantity * u.factor;
+  const base = ing?.baseUnitType ?? u.kind;
+  if (u.kind === "count" || base === "count") return u.kind === base ? raw : null;
+  if (u.kind === base) return raw;
+  const gPerMl = ing?.gramsPerMl;
+  if (!gPerMl || gPerMl <= 0) return null;
+  return base === "mass" ? raw * gPerMl : raw / gPerMl;
+}
 
 /** Millilitres in one of a volume unit (0 for anything that isn't a volume). */
 export const mlPer = (u: Unit): number => (UNIT[u].kind === "volume" ? UNIT[u].factor : 0);
