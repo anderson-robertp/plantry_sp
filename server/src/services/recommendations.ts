@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import { CookLog } from "../models/cookLog.js";
 import { MealPlan } from "../models/mealPlan.js";
-import { PantryItem } from "../models/pantryItemModel.js";
+import { PantryItem } from "../models/pantryItem.js";
 import { Recipe } from "../models/recipe.js";
 import { RecipeFavorite } from "../models/recipeFavorite.js";
 import { courseFromTags, type Candidate, type History, type Recommender } from "../utils/recommender.js";

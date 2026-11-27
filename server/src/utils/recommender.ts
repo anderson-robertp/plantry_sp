@@ -69,6 +69,11 @@ export interface Recommender {
   recommend(candidates: readonly Candidate[], ctx: Context): Recommendation[] | Promise<Recommendation[]>;
 }
 
+/** An engine that answers immediately (the built-in rules). It is also a valid `Recommender`. */
+export interface SyncRecommender extends Recommender {
+  recommend(candidates: readonly Candidate[], ctx: Context): Recommendation[];
+}
+
 const list = (xs: string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, 2).join(", ")} and ${xs.length - 2} more`);
 
 function scoreOne(c: Candidate): Recommendation {
@@ -119,7 +124,7 @@ function scoreOne(c: Candidate): Recommendation {
 }
 
 /** Rules first: transparent, no training data needed, and every score comes with its reasons. */
-export const rulesRecommender: Recommender = {
+export const rulesRecommender: SyncRecommender = {
   recommend(candidates, ctx) {
     return candidates
       .filter((c) => (ctx.course ? c.course === ctx.course : true))
