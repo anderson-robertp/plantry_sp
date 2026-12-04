@@ -76,6 +76,8 @@ export interface Recipe {
   sourceUrl?: string;
   /** Set when this recipe was copied from the shared catalog. */
   sourceRecipeId?: string;
+  /** Set on a placeholder: the recipe itself lives on another site and is read live. */
+  external?: { provider: string; externalId: string };
 }
 
 /** What the server hands back when previewing a recipe from a web page. Nothing is saved yet. */
@@ -364,4 +366,21 @@ export interface SubmissionDetail {
   };
   lines: SubmissionLine[];
   possibleDuplicates: { _id: string; name: string }[];
+}
+
+/** A recipe found on TheMealDB. Shown live; only a link to it is ever saved. */
+export interface OnlineResult {
+  provider: "themealdb";
+  externalId: string;
+  title: string;
+  category?: string;
+  area?: string;
+  thumbnail?: string;
+  pageUrl: string;
+}
+
+export interface OnlineDetail extends OnlineResult {
+  instructions: string;
+  ingredients: { name: string; measure: string }[];
+  originalUrl?: string;
 }

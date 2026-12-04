@@ -4,6 +4,7 @@ import { IngredientPicker, type PickedIngredient } from "../components/Ingredien
 import { FavoriteButton } from "../components/FavoriteButton";
 import { SuggestRecipe } from "../components/SuggestRecipe";
 import { Guide } from "../components/Guide";
+import { OnlineDetailView, OnlineSearch } from "../components/OnlineRecipes";
 import { RecipeImportStart } from "../components/RecipeImport";
 import { WeightPrompt } from "../components/WeightPrompt";
 import { Badge, Button, Card, EmptyState, ErrorBanner, Field, inputCls, Loading, PageHeader } from "../components/ui";
@@ -33,6 +34,7 @@ export function RecipesPage() {
   );
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [finding, setFinding] = useState(false);
   const [imported, setImported] = useState<ImportPreview | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -57,6 +59,9 @@ export function RecipesPage() {
         action={
           !creating && !importing && !imported ? (
             <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => setFinding(true)}>
+                Find online
+              </Button>
               <Button variant="secondary" onClick={() => setImporting(true)}>
                 Import from link
               </Button>
@@ -75,10 +80,18 @@ export function RecipesPage() {
           <>Can&rsquo;t find an ingredient? Add it on the spot. Say how recipes measure it (weight, volume or count) and, if you like, how it&rsquo;s sold, such as a can or a bag, so shopping lists say &ldquo;2 cans&rdquo;.</>,
           <>Tag it (dinner, side, dessert). Tags set the course when you add it to a meal plan.</>,
           <>Found one online? Use <strong>Import from link</strong>, check the lines it flags, and save.</>,
+          <>Want ideas? <strong>Find online</strong> searches TheMealDB. Add one and it keeps a link; its ingredients and method are shown live, and it can go on a meal plan but not on a shopping list.</>,
+          <>Open a recipe and type a different number of servings to see the amounts scaled. This is only a view; the saved recipe doesn&rsquo;t change.</>,
           <>Tap the heart on recipes you love. They show first when you plan meals.</>,
         ]}
         tip="Amounts show in your own units. Tap or hover a converted amount to see it as written."
       />
+
+      {finding ? (
+        <Card className="mb-5">
+          <OnlineSearch householdId={household._id} onClose={() => setFinding(false)} onAdded={reload} />
+        </Card>
+      ) : null}
 
       {importing && !imported ? (
         <Card className="mb-5">
@@ -173,7 +186,7 @@ export function RecipesPage() {
               <button type="button" className="min-w-0 text-left" onClick={() => setOpen(open === r._id ? null : r._id)} aria-expanded={open === r._id}>
                 <span className="block truncate font-medium">{r.name}</span>
                 <span className="text-sm text-muted">
-                  Serves {r.servings}
+                  {r.external ? <Badge>Online recipe</Badge> : <>Serves {r.servings}</>}
                 </span>
               </button>
               <div className="flex items-center gap-1">
@@ -181,9 +194,11 @@ export function RecipesPage() {
                 <Button variant="ghost" onClick={() => setOpen(open === r._id ? null : r._id)}>
                   {open === r._id ? "Hide" : "View"}
                 </Button>
-                <Button variant="ghost" onClick={() => { setOpen(null); setEditing(editing === r._id ? null : r._id); }}>
-                  Edit
-                </Button>
+                {r.external ? null : (
+                  <Button variant="ghost" onClick={() => { setOpen(null); setEditing(editing === r._id ? null : r._id); }}>
+                    Edit
+                  </Button>
+                )}
                 <DeleteRecipe url={`${base}/${r._id}`} name={r.name} onDone={reload} />
               </div>
             </div>
@@ -217,7 +232,13 @@ export function RecipesPage() {
                 />
               </div>
             ) : null}
-            {open === r._id && editing !== r._id ? <RecipeDetails householdId={household._id} url={`${base}/${r._id}`} /> : null}
+            {open === r._id && editing !== r._id ? (
+              r.external ? (
+                <OnlineDetailView householdId={household._id} recipeId={r._id} />
+              ) : (
+                <RecipeDetails householdId={household._id} url={`${base}/${r._id}`} />
+              )
+            ) : null}
           </li>
         ))}
       </ul>
@@ -254,13 +275,38 @@ function RecipeDetails({ householdId, url }: { householdId: string; url: string 
   const nameOf = useIngredientNames(householdId, lines.map((l) => refId(l.ingredientId)), known);
   const detail = useIngredientDetails(householdId, lines.map((l) => refId(l.ingredientId)));
   const { prefs } = usePrefs();
+  const [want, setWant] = useState("");
 
   if (loading && !recipe) return <p className="mt-3 text-sm text-muted">Loading…</p>;
   if (error) return <div className="mt-3"><ErrorBanner error={error} onRetry={reload} /></div>;
   if (!recipe) return null;
 
+  // View-only scaling: the saved recipe is never changed.
+  const target = Number(want);
+  const scaled = recipe.servings > 0 && Number.isFinite(target) && target > 0 && want.trim() !== "";
+  const ratio = scaled ? target / recipe.servings : 1;
+  const changed = scaled && Math.abs(ratio - 1) > 1e-9;
+
   return (
     <div className="mt-3 grid gap-3 border-t border-line pt-3 text-sm sm:grid-cols-2">
+      <div className="sm:col-span-2 flex flex-wrap items-end gap-2">
+        <Field label={`Servings (recipe makes ${recipe.servings})`} htmlFor={`scale-${recipe._id}`}>
+          <input
+            id={`scale-${recipe._id}`}
+            className={`${inputCls} w-28`}
+            inputMode="decimal"
+            placeholder={String(recipe.servings)}
+            value={want}
+            onChange={(e) => setWant(e.target.value)}
+          />
+        </Field>
+        {want ? (
+          <Button variant="ghost" onClick={() => setWant("")}>
+            Reset
+          </Button>
+        ) : null}
+        {changed ? <p className="pb-2 text-muted">Showing amounts for {target} servings. The saved recipe is unchanged.</p> : null}
+      </div>
       <div>
         <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted">Ingredients</h3>
         {lines.length === 0 ? (
@@ -274,9 +320,9 @@ function RecipeDetails({ householdId, url }: { householdId: string; url: string 
                 </span>
                 <span className="shrink-0 text-muted">
                   {l.toTaste ? "to taste" : (() => {
-                    const shown = displayAmount(l, detail(refId(l.ingredientId)), prefs);
+                    const shown = displayAmount({ quantity: l.quantity * ratio, unit: l.unit }, detail(refId(l.ingredientId)), prefs);
                     return (
-                      <span title={shown.converted ? `As written: ${amount(l.quantity, l.unit)}` : undefined}>
+                      <span title={shown.converted || changed ? `As written: ${amount(l.quantity, l.unit)}` : undefined}>
                         {shown.converted ? "≈ " : ""}
                         {shown.text}
                       </span>

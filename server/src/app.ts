@@ -25,6 +25,8 @@ import favoritesRoutes from "./routes/favoritesRoutes.js";
 import swaggerUi from "swagger-ui-express";
 import { openApiDocument } from "./config/openapi.js";
 import recommendationsRoutes from "./routes/recommendations.js";
+import adminSubmissionRoutes from "./routes/adminSubmissionRoutes.js";
+import submissionRoutes from "./routes/submissionRoutes.js";
 
 const config = loadConfig(); // throws at startup on a bad environment
 const app = express();
@@ -66,6 +68,8 @@ app.use("/api/households", householdSettingsRoutes);
 app.use("/api/households", recipeImportRoutes);
 app.use("/api/households", favoritesRoutes);
 app.use("/api/households", recommendationsRoutes);
+app.use("/api/households", adminSubmissionRoutes);
+app.use("/api/households", submissionRoutes);
 
 
 // Error handling middleware
