@@ -12,6 +12,8 @@ export interface ParsedLine {
   optional: boolean;
   /** "can", "bag"… when the line counted packages and gave no weight, so a package size can fill in */
   countWord?: string | undefined;
+  /** "salt, to taste" / "pepper as needed": no amount on purpose. */
+  toTaste: boolean;
 }
 
 const FRACTIONS: Record<string, number> = {
@@ -182,6 +184,9 @@ export function parseIngredientLine(raw: string): ParsedLine {
     unit = "piece";
   }
 
+  const toTaste = quantity === null && /\b(to taste|as needed)\b/i.test(originalText);
+  if (toTaste) name = tidy(name.replace(/\b(to taste|as needed)\b/gi, " ").replace(/[,;]\s*$/, ""));
+
   const parenNotes = parens.filter((p) => p && !/^optional$/i.test(p) && !notes.some((n) => n.startsWith(p)));
   const allNotes = [...notes, ...parenNotes.map((p) => `(${p})`)];
 
@@ -193,5 +198,6 @@ export function parseIngredientLine(raw: string): ParsedLine {
     notes: allNotes.length ? allNotes.join(", ").slice(0, 300) : undefined,
     optional,
     countWord,
+    toTaste,
   };
 }

@@ -59,6 +59,7 @@ export async function matchHouseholdRecipes(householdId: string, query: RecipeMa
     total: matches.length,
     cookableCount: all.filter((m) => m.canCook).length,
     matches: matches.slice(0, query.limit),
+    external: { $exists: false }
   };
 }
 

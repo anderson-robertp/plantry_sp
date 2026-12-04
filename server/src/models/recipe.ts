@@ -15,6 +15,7 @@ export interface IRecipe extends Document {
   cookTimeMinutes?: number;
   sourceUrl?: string;
   imageUrl?: string;
+  external?: { provider: "themealdb"; externalId: string } | undefined;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -77,10 +78,15 @@ const recipeSchema = new Schema<IRecipe>(
       type: String,
       trim: true,
     },
+    external: { type: new Schema({
+         provider: { type: String, enum: ["themealdb"], required: true },
+         externalId: { type: String, required: true },
+       }, { _id: false }) },
   },
   {
     timestamps: true,
   }
+
 );
 
 recipeSchema.index({ householdId: 1, "ingredients.ingredientId": 1 });

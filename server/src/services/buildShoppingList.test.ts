@@ -143,7 +143,35 @@ describe("scaling and aggregation", () => {
 
   it("returns empty lists for an empty plan", () => {
     const out = buildShoppingList({ entries: [], recipes, ingredients, pantry: [] });
-    expect(out).toEqual({ toBuy: [], covered: [], staples: [], warnings: [] });
+    expect(out).toEqual({ toBuy: [], covered: [], staples: [], toTaste: [], warnings: [] });
+  });
+
+  describe("to taste lines", () => {
+    const tasteRecipes = new Map<string, RecipeInput>([
+      [
+        "soup",
+        {
+          servings: 2,
+          ingredients: [
+            { ingredientId: "onion", baseQuantity: 2 },
+            { ingredientId: "parsley", baseQuantity: 0, toTaste: true },
+            { ingredientId: "salt", baseQuantity: 0, toTaste: true },
+          ],
+        },
+      ],
+    ]);
+    const run = (pantry: PantryBatchInput[]) =>
+      buildShoppingList({ entries: [{ recipeId: "soup", servings: 2 }], recipes: tasteRecipes, ingredients, pantry });
+
+    it("reminds about a to-taste ingredient that is not in the pantry, without a quantity", () => {
+      const out = run([]);
+      expect(out.toTaste.map((t) => t.name)).toEqual(["Parsley"]);
+      expect(out.toBuy.map((i) => i.name)).toEqual(["Onion"]);
+    });
+    it("skips staples and ingredients already in the pantry", () => {
+      const out = run([{ ingredientId: "parsley", baseQuantity: 10 }]);
+      expect(out.toTaste).toEqual([]);
+    });
   });
 
   it("ignores zero-quantity lines ('to taste')", () => {

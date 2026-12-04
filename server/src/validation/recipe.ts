@@ -1,3 +1,4 @@
+
 import { z } from "zod";
 import { objectIdSchema, quantitySchema, unitSchema } from "./common.js";
 
@@ -9,7 +10,7 @@ import { objectIdSchema, quantitySchema, unitSchema } from "./common.js";
  * Defaults (steps, tags, optional) live in the Mongoose schemas on purpose:
  * zod defaults inside `.partial()` can silently overwrite data on updates.
  */
-export const recipeIngredientInput = z.object({
+const recipeIngredientShape = z.object({
   ingredientId: objectIdSchema,
   quantity: quantitySchema,
   unit: unitSchema,
@@ -17,7 +18,20 @@ export const recipeIngredientInput = z.object({
   notes: z.string().trim().max(300).optional(),
   group: z.string().trim().max(60).optional(),
   optional: z.boolean().optional(),
+  toTaste: z.boolean().optional(),
 });
+
+/**
+ * A "to taste" line has no amount. The client may leave quantity and unit out;
+ * we fill in 0 and "piece" so the rest of the app (which expects both) is happy.
+ * Whatever amount was sent along with toTaste is ignored.
+ */
+export const recipeIngredientInput = z.preprocess((raw) => {
+  if (raw && typeof raw === "object" && (raw as { toTaste?: unknown }).toTaste === true) {
+    return { ...(raw as object), quantity: 0, unit: "piece" };
+  }
+  return raw;
+}, recipeIngredientShape);
 
 const recipeBody = z.object({
   name: z.string().trim().min(1).max(200),

@@ -10,6 +10,8 @@ export interface IRecipeIngredientLine {
   notes?: string;
   group?: string;
   optional: boolean;
+  /** "Salt, to taste": no amount. quantity and baseQuantity are stored as 0. */
+  toTaste?: boolean;
 }
 
 export const recipeIngredientLineSchema = new Schema<IRecipeIngredientLine>(
@@ -22,6 +24,7 @@ export const recipeIngredientLineSchema = new Schema<IRecipeIngredientLine>(
     notes: { type: String, trim: true },
     group: { type: String, trim: true },
     optional: { type: Boolean, default: false },
+    toTaste: { type: Boolean, default: false },
   },
   { _id: false }
 );

@@ -28,7 +28,7 @@ export async function recommendRecipes(
   const soonEnd = new Date(day(today).getTime() + EXPIRES_WITHIN_DAYS * DAY_MS);
 
   const [recipes, match, expiringRows, favRows, cookRows, plan] = await Promise.all([
-    Recipe.find({ householdId }).select("name tags ingredients prepTimeMinutes cookTimeMinutes").lean(),
+    Recipe.find({ householdId, external: { $exists: false } }).select("name tags ingredients prepTimeMinutes cookTimeMinutes").lean(),
     matchHouseholdRecipes(householdId, { today, limit: 200 }),
     PantryItem.find({ householdId, baseQuantity: { $gt: 0 }, expirationDate: { $gte: day(today), $lte: soonEnd } })
       .select("ingredientId")

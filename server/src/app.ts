@@ -27,6 +27,7 @@ import { openApiDocument } from "./config/openapi.js";
 import recommendationsRoutes from "./routes/recommendations.js";
 import adminSubmissionRoutes from "./routes/adminSubmissionRoutes.js";
 import submissionRoutes from "./routes/submissionRoutes.js";
+import onlineRecipesRoutes from "./routes/onlineRecipesRoutes.js";
 
 const config = loadConfig(); // throws at startup on a bad environment
 const app = express();
@@ -70,6 +71,7 @@ app.use("/api/households", favoritesRoutes);
 app.use("/api/households", recommendationsRoutes);
 app.use("/api/households", adminSubmissionRoutes);
 app.use("/api/households", submissionRoutes);
+app.use("/api/households", onlineRecipesRoutes);
 
 
 // Error handling middleware

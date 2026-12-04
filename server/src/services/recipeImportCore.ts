@@ -37,6 +37,7 @@ export interface PreviewLine {
   name: string;
   notes?: string | undefined;
   optional: boolean;
+  toTaste: boolean;
   match: { ingredient: IngredientSummary; confidence: "exact" | "close"; unitFits: boolean } | null;
   suggestions: IngredientSummary[];
 }
@@ -109,6 +110,7 @@ export function buildPreview(page: PageRecipe, sourceUrl: string, ingredients: r
       name: parsed.name,
       notes: parsed.notes,
       optional: parsed.optional,
+      toTaste: parsed.toTaste,
       match: ing && result.best ? { ingredient: summary(ing), confidence: result.best.confidence, unitFits: fits(ing, quantity, unit) } : null,
       suggestions: result.suggestions.flatMap((id) => {
         const s = byId.get(id);

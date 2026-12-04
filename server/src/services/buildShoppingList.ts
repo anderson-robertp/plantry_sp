@@ -29,6 +29,8 @@ export interface RecipeLineInput {
   ingredientId: string;
   baseQuantity: number;
   optional?: boolean | undefined;
+  /** "Salt, to taste": no amount, never added to the quantities. May become a reminder. */
+  toTaste?: boolean | undefined;
 }
 
 export interface RecipeInput {
@@ -109,6 +111,11 @@ export interface ShoppingListResult {
   covered: ShoppingItem[];
   /** Staples that were left off the list (only when includeStaples is false). */
   staples: ShoppingItem[];
+  /**
+   * "To taste" ingredients worth a reminder: used by a planned recipe, not a staple, and not in
+   * the pantry. No quantity. A to-taste line never changes what is needed or what can be cooked.
+   */
+  toTaste: { ingredientId: string; name: string; category: string }[];
   warnings: ShoppingWarning[];
 }
 
@@ -214,6 +221,8 @@ export function buildShoppingList(input: BuildShoppingListInput): ShoppingListRe
   const warnedRecipes = new Set<string>();
   const warnedIngredients = new Set<string>();
 
+  const tasteInfo = new Map<string, IngredientInfo>();
+
   // 1) what the plan needs, per ingredient
   const needs = new Map<
     string,
@@ -251,6 +260,11 @@ export function buildShoppingList(input: BuildShoppingListInput): ShoppingListRe
     const factor = entry.servings / recipe.servings;
     for (const line of recipe.ingredients) {
       if (line.optional && !includeOptional) continue;
+      if (line.toTaste) {
+        const tInfo = ingredients.get(line.ingredientId);
+        if (tInfo) tasteInfo.set(line.ingredientId, tInfo);
+        continue;
+      }
       const amount = line.baseQuantity * factor;
       // A zero quantity ("salt, to taste") adds nothing to buy.
       if (!Number.isFinite(amount) || amount <= 0) continue;
@@ -322,7 +336,27 @@ export function buildShoppingList(input: BuildShoppingListInput): ShoppingListRe
   covered.sort(compareItems);
   staples.sort(compareItems);
 
-  return { toBuy, covered, staples, warnings };
+  // "to taste" reminders: not already counted, not a staple, nothing in the pantry
+  const inPantry = new Set<string>();
+  for (const batch of pantry) {
+    if (!tasteInfo.has(batch.ingredientId)) continue;
+    if (!Number.isFinite(batch.baseQuantity) || batch.baseQuantity <= 0) continue;
+    if (asOf && batch.expirationDate && batch.expirationDate.getTime() < asOf.getTime()) continue;
+    inPantry.add(batch.ingredientId);
+  }
+  const toTaste = [...tasteInfo]
+    .filter(
+      ([id, info]) =>
+        !needs.has(id) && !inPantry.has(id) && (includeStaples || info.isStaple !== true)
+    )
+    .map(([ingredientId, info]) => ({
+      ingredientId,
+      name: info.name,
+      category: info.category ?? "other",
+    }))
+    .sort((a, b) => collator.compare(a.name, b.name));
+
+  return { toBuy, covered, staples, toTaste, warnings };
 }
 
 // ---- small companions --------------------------------------------------------------------------

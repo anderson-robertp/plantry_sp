@@ -57,6 +57,16 @@ describe("parseIngredientLine", () => {
     expect(p("fresh basil")).toMatchObject({ q: null, n: "fresh basil" });
   });
 
+  it("marks 'to taste' and 'as needed' lines", () => {
+    expect(parseIngredientLine("Salt, to taste").toTaste).toBe(true);
+    const both = parseIngredientLine("Salt and pepper to taste");
+    expect(both.toTaste).toBe(true);
+    expect(both.name).toBe("Salt and pepper");
+    expect(parseIngredientLine("olive oil, as needed").toTaste).toBe(true);
+    expect(parseIngredientLine("2 cups flour").toTaste).toBe(false);
+    expect(parseIngredientLine("fresh basil").toTaste).toBe(false);
+  });
+
   it("understands a pinch", () => {
     expect(p("a pinch of salt")).toMatchObject({ q: 1, u: "pinch", n: "salt" });
     expect(p("1 pinch cayenne")).toMatchObject({ q: 1, u: "pinch", n: "cayenne" });

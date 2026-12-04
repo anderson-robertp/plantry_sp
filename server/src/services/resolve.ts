@@ -1,3 +1,4 @@
+
 import { toBaseQuantity, UnitConversionError, type ConvertibleIngredient } from "../utils/units.js";
 import { AppError } from "../utils/errors.js";
 
@@ -19,6 +20,8 @@ export interface LineInput {
   notes?: string | undefined;
   group?: string | undefined;
   optional?: boolean | undefined;
+  /** "Salt, to taste": no amount; unit conversion is skipped. */
+  toTaste?: boolean | undefined;
 }
 
 export interface ResolvedLine {
@@ -30,6 +33,7 @@ export interface ResolvedLine {
   notes?: string;
   group?: string;
   optional: boolean;
+  toTaste: boolean;
 }
 
 /**
@@ -68,12 +72,22 @@ export function resolveIngredientLines(
   return inputs.map((input, index) => {
     let baseQuantity: number;
     try {
-      baseQuantity = resolveBaseQuantity(
-        input.ingredientId,
-        input.quantity,
-        input.unit,
-        ingredients
-      );
+      if (input.toTaste === true) {
+        // No amount to convert, but the ingredient must still be real and visible.
+        if (!ingredients.has(input.ingredientId)) {
+          throw new AppError(`Unknown ingredient: ${input.ingredientId}`, 422, "unknown_ingredient", {
+            ingredientId: input.ingredientId,
+          });
+        }
+        baseQuantity = 0;
+      } else {
+        baseQuantity = resolveBaseQuantity(
+          input.ingredientId,
+          input.quantity,
+          input.unit,
+          ingredients
+        );
+      }
     } catch (err) {
       if (err instanceof AppError) {
         throw new AppError(`Ingredient line ${index + 1}: ${err.message}`, err.status, err.code, {
@@ -85,10 +99,11 @@ export function resolveIngredientLines(
     }
     const line: ResolvedLine = {
       ingredientId: input.ingredientId,
-      quantity: input.quantity,
+      quantity: input.toTaste === true ? 0 : input.quantity,
       unit: input.unit,
       baseQuantity,
       optional: input.optional ?? false,
+      toTaste: input.toTaste === true,
     };
     // Only set keys that have a value: Mongoose's types reject explicit undefined.
     if (input.originalText !== undefined) line.originalText = input.originalText;
