@@ -35,6 +35,7 @@ export function RecipesPage() {
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [finding, setFinding] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
   const [imported, setImported] = useState<ImportPreview | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -59,6 +60,9 @@ export function RecipesPage() {
         action={
           !creating && !importing && !imported ? (
             <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => setBrowsing(true)}>
+                Browse catalog
+              </Button>
               <Button variant="secondary" onClick={() => setFinding(true)}>
                 Find online
               </Button>
@@ -80,12 +84,24 @@ export function RecipesPage() {
           <>Can&rsquo;t find an ingredient? Add it on the spot. Say how recipes measure it (weight, volume or count) and, if you like, how it&rsquo;s sold, such as a can or a bag, so shopping lists say &ldquo;2 cans&rdquo;.</>,
           <>Tag it (dinner, side, dessert). Tags set the course when you add it to a meal plan.</>,
           <>Found one online? Use <strong>Import from link</strong>, check the lines it flags, and save.</>,
+          <><strong>Browse catalog</strong> lists recipes shared with every household. Add one to get your own copy.</>,
           <>Want ideas? <strong>Find online</strong> searches TheMealDB. Add one and it keeps a link; its ingredients and method are shown live, and it can go on a meal plan but not on a shopping list.</>,
           <>Open a recipe and type a different number of servings to see the amounts scaled. This is only a view; the saved recipe doesn&rsquo;t change.</>,
           <>Tap the heart on recipes you love. They show first when you plan meals.</>,
         ]}
         tip="Amounts show in your own units. Tap or hover a converted amount to see it as written."
       />
+
+      {browsing ? (
+        <Card className="mb-5">
+          <CatalogBrowser
+            householdId={household._id}
+            have={new Set(all.map((r) => r.sourceRecipeId).filter((x): x is string => Boolean(x)))}
+            onClose={() => setBrowsing(false)}
+            onAdded={reload}
+          />
+        </Card>
+      ) : null}
 
       {finding ? (
         <Card className="mb-5">
@@ -259,6 +275,137 @@ function TagChip({ active, onClick, children }: { active: boolean; onClick: () =
       {children}
     </button>
   );
+}
+
+const CATALOG_PAGE = 20;
+
+/** The shared catalog: search it, look inside a recipe, and copy one into this household. */
+function CatalogBrowser({ householdId, have, onClose, onAdded }: { householdId: string; have: Set<string>; onClose: () => void; onAdded: () => void }) {
+  const [q, setQ] = useState("");
+  const [term, setTerm] = useState("");
+  const [tag, setTag] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [open, setOpen] = useState<string | null>(null);
+  const [added, setAdded] = useState<Set<string>>(new Set());
+  const [adding, setAdding] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const { data, error, loading, reload } = useAsync(
+    () => api.get<{ items: CatalogRecipe[]; total: number }>("/api/global-recipes", { search: term || undefined, tag: tag ?? undefined, page, limit: CATALOG_PAGE }),
+    [term, tag, page]
+  );
+  const items = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / CATALOG_PAGE));
+
+  const add = async (r: CatalogRecipe) => {
+    setAdding(r._id);
+    setProblem(null);
+    try {
+      await api.post(`/api/global-recipes/${householdId}/recipes/from-global/${r._id}`);
+      setAdded((a) => new Set(a).add(r._id));
+      onAdded();
+    } catch (err) {
+      setProblem(messageOf(err));
+    } finally {
+      setAdding(null);
+    }
+  };
+
+  return (
+    <div className="grid gap-4">
+      <p className="text-sm text-muted">Recipes shared with every household. Adding one gives you your own copy to edit; the original stays as it is.</p>
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setPage(1);
+          setTerm(q.trim());
+        }}
+        noValidate
+      >
+        <Field label="Search the catalog" htmlFor="cat-q" className="min-w-0 flex-1">
+          <input id="cat-q" className={inputCls} placeholder="chili, brownies…" value={q} onChange={(e) => setQ(e.target.value)} />
+        </Field>
+        <Button type="submit">Search</Button>
+        <Button variant="ghost" onClick={onClose}>
+          Close
+        </Button>
+      </form>
+      {tag ? (
+        <p className="text-sm">
+          Showing <Badge>{tag}</Badge>{" "}
+          <button type="button" className="text-accent underline underline-offset-2" onClick={() => { setTag(null); setPage(1); }}>
+            Clear
+          </button>
+        </p>
+      ) : null}
+
+      {error ? <ErrorBanner error={error} onRetry={reload} /> : null}
+      {loading && !data ? <Loading label="Loading the catalog…" /> : null}
+      {data && items.length === 0 ? <p className="text-sm text-muted">No catalog recipes match.</p> : null}
+
+      <ul className="grid gap-2">
+        {items.map((r) => {
+          const owned = have.has(r._id) || added.has(r._id);
+          return (
+            <li key={r._id} className="rounded-lg border border-line bg-surface p-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <button type="button" className="min-w-0 text-left" onClick={() => setOpen(open === r._id ? null : r._id)} aria-expanded={open === r._id}>
+                  <span className="block truncate font-medium">{r.name}</span>
+                  <span className="text-sm text-muted">Serves {r.servings}</span>
+                </button>
+                <div className="flex items-center gap-1">
+                  <Button variant="ghost" onClick={() => setOpen(open === r._id ? null : r._id)}>
+                    {open === r._id ? "Hide" : "View"}
+                  </Button>
+                  {owned ? (
+                    <Badge tone="good">In your recipes</Badge>
+                  ) : (
+                    <Button variant="secondary" disabled={adding === r._id} onClick={() => add(r)}>
+                      {adding === r._id ? "Adding…" : "Add to my recipes"}
+                    </Button>
+                  )}
+                </div>
+              </div>
+              {(r.tags ?? []).length > 0 ? (
+                <div className="mt-2 flex flex-wrap gap-1">
+                  {(r.tags ?? []).map((t) => (
+                    <button key={t} type="button" onClick={() => { setTag(t); setPage(1); }} aria-label={`Show ${t} recipes`}>
+                      <Badge>{t}</Badge>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              {open === r._id ? <RecipeDetails householdId={householdId} url={`/api/global-recipes/${r._id}`} /> : null}
+            </li>
+          );
+        })}
+      </ul>
+      {problem ? <p role="alert" className="text-sm text-bad">{problem}</p> : null}
+
+      {total > CATALOG_PAGE ? (
+        <div className="flex items-center justify-between text-sm">
+          <Button variant="ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            Previous
+          </Button>
+          <span className="text-muted">
+            Page {page} of {pages} · {total} recipes
+          </span>
+          <Button variant="ghost" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+            Next
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+interface CatalogRecipe {
+  _id: string;
+  name: string;
+  servings: number;
+  tags?: string[];
 }
 
 function RecipeDetails({ householdId, url }: { householdId: string; url: string }) {
